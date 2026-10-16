@@ -39,6 +39,13 @@ cd "$ROOT"
 STAMP_DIR="$ROOT/.compose-build-stamps"
 mkdir -p "$STAMP_DIR"
 
+# Serialize deployment invocations on the production Linux host. A second
+# deploy must not restart API/MCP while the first is merging their databases.
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"$STAMP_DIR/deploy.lock"
+  flock 9
+fi
+
 fingerprint() {
   # Stable hash of listed files/dirs (content), ignoring node_modules / .next / .git
   local paths=("$@")
@@ -180,6 +187,12 @@ for name in "${TO_BUILD[@]:-}"; do
 done
 
 docker compose up -d "${COMPOSE_EXTRA[@]+"${COMPOSE_EXTRA[@]}"}"
+
+# Exact production dataset IDs are checked read-only first. Other installations
+# (including the already-merged local workspace) are no-ops. On the designated
+# deployment this stops writers, backs up/merges/verifies once, and restores
+# services even if the migration fails. Failed migrations abort this deploy.
+bash "$ROOT/scripts/migrate-ontology.sh"
 
 if [[ ${#TO_RECREATE[@]} -gt 0 ]]; then
   if [[ "$FORCE_BUILD" -eq 1 ]]; then
