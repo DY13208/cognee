@@ -25,9 +25,11 @@ const SHELL_HIDDEN_PATHS = [
 
 // Pages that talk to the tenant pod — they must wait for the pod to be ready
 // (and the API client to exist) before rendering, otherwise they hang or show
-// empty/stale data. Dashboard is excluded (it has its own skeleton); API Keys is
+// empty/stale data. API Keys is
 // excluded (it shows the real tenant URL early with a "warming up" badge).
 export const POD_DEPENDENT_PATHS = [
+  "/",
+  "/dashboard",
   "/search",
   "/datasets",
   "/skills",
@@ -63,7 +65,6 @@ export default function CustomAppShell({ children }: PropsWithChildren) {
   const onPodDependent = isPodDependent(pathname);
   const podUnreachableHere = onPodDependent && podUnreachable;
   const podPending = onPodDependent && !podUnreachable && (!tenantReady || !cogniInstance);
-  const isDashboard = pathname === "/dashboard";
 
   return (
     <div
@@ -88,7 +89,7 @@ export default function CustomAppShell({ children }: PropsWithChildren) {
               "Setting up your workspace" banner contradicted the "trouble
               reaching your workspace" error card by rendering alongside it. */}
           {!isInitializing && !tenantReady && !podUnreachable && <ProvisioningBanner />}
-          {isInitializing && !isDashboard ? (
+          {isInitializing ? (
             <PageLoading name={statusMessage?.title ?? ""} />
           ) : podUnreachableHere ? (
             <PodUnreachableCard pageName="Workspace" />

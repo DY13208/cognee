@@ -11,6 +11,7 @@ from cognee.modules.visualization.subgraph_data import (
     resolve_seed_node_ids,
     resolve_seeds_from_query,
     resolve_seeds_from_recall,
+    select_topic_subgraph,
     truncate_subgraph,
 )
 
@@ -259,3 +260,57 @@ async def test_fetch_validates_bounds(kwargs):
     engine = MagicMock()
     with pytest.raises(ValueError):
         await fetch_visualization_graph_data(engine, **kwargs)
+
+
+# --- topic selection --------------------------------------------------------
+
+
+def _busy_graph():
+    """One hub whose surroundings fill any cap, and three smaller, separate departments."""
+    nodes = [("hub", {"type": "Entity", "name": "hub"})]
+    edges = []
+    for i in range(400):
+        nodes.append((f"h{i}", {"type": "Entity", "name": f"h{i}"}))
+        edges.append(("hub", f"h{i}", "has", {}))
+    for department in ("sales", "brand", "legal"):
+        nodes.append((department, {"type": "Entity", "name": department}))
+        for i in range(12):
+            nodes.append((f"{department}{i}", {"type": "Entity", "name": f"{department}{i}"}))
+            edges.append((f"{department}{i}", department, "works_in", {}))
+    nodes.append(("kind", {"type": "EntityType", "name": "department"}))
+    edges.append(("sales", "kind", "is_a", {}))
+    nodes.append(("nameless", {"type": "Goal", "name": "None"}))
+    nodes += [(f"c{i}", {"type": "DocumentChunk", "name": f"c{i}"}) for i in range(100)]
+    edges += [(f"c{i}", f"h{i}", "contains", {}) for i in range(100)]
+    edges += [("nameless", f"h{i}", "has", {}) for i in range(300)]
+    return nodes, edges
+
+
+def test_topic_selection_reaches_every_department():
+    nodes, edges = _busy_graph()
+    kept_nodes, kept_edges = select_topic_subgraph(nodes, edges, 200)
+    kept = {node_id for node_id, _ in kept_nodes}
+    assert len(kept_nodes) == len(kept) == 200
+    assert {"hub", "sales", "brand", "legal", "kind"} <= kept
+    assert any(node_id.startswith("c") for node_id in kept)
+    for department in ("sales", "brand", "legal"):
+        assert sum(edge[1] == department for edge in kept_edges) >= 4
+    assert all(edge[0] in kept and edge[1] in kept for edge in kept_edges)
+    assert select_topic_subgraph(nodes, edges, 200) == (kept_nodes, kept_edges)
+
+
+def test_topic_selection_returns_small_graphs_whole():
+    nodes, edges = _chain_graph()
+    assert select_topic_subgraph(nodes, edges, 20) == (nodes, edges)
+    assert select_topic_subgraph([], [], 20) == ([], [])
+
+
+@pytest.mark.asyncio
+async def test_fetch_by_topic_skips_seed_resolution():
+    nodes, edges = _busy_graph()
+    engine = MagicMock()
+    engine.get_graph_data = AsyncMock(return_value=(nodes, edges))
+    engine.get_neighborhood = AsyncMock()
+    kept_nodes, _ = await fetch_visualization_graph_data(engine, max_nodes=50, by_topic=True)
+    assert len(kept_nodes) == 50
+    engine.get_neighborhood.assert_not_called()

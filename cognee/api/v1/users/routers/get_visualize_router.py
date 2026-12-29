@@ -192,6 +192,13 @@ def get_visualize_router() -> APIRouter:
             le=5000,
             description="Hard cap on rendered nodes after expansion.",
         ),
+        by_topic: bool = Query(
+            False,
+            description=(
+                "Spread max_nodes over the main topics of the whole graph instead of "
+                "expanding from seed nodes."
+            ),
+        ),
         user: User = Depends(get_authenticated_user),
     ):
         """
@@ -206,7 +213,7 @@ def get_visualize_router() -> APIRouter:
 
         ## Query Parameters
         Same as `GET /visualize` (dataset_id, full, query, seed_node_ids,
-        neighborhood_depth, neighborhood_seed_top_k, max_nodes).
+        neighborhood_depth, neighborhood_seed_top_k, max_nodes), plus by_topic.
 
         ## Response
         A JSON object with `nodes`, `links`, `color_maps`, `schema_graph`,
@@ -247,6 +254,7 @@ def get_visualize_router() -> APIRouter:
                 neighborhood_depth=neighborhood_depth,
                 neighborhood_seed_top_k=neighborhood_seed_top_k,
                 max_nodes=max_nodes,
+                by_topic=by_topic,
             )
             return JSONResponse(status_code=200, content=payload)
 

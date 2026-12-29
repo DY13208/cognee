@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 
-import OverviewPage from "./dashboard/OverviewPage";
+import OverviewMindmapPage from "./overview-mindmap/OverviewMindmapPage";
 
 export default function Page() {
-  return <OverviewPage />;
+  return <OverviewMindmapPage />;
 }

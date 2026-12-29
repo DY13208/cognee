@@ -3,8 +3,8 @@
  * cloud-only feature and always dead code here (NEXT_PUBLIC_IS_CLOUD_ENVIRONMENT
  * is forced to "false" for this build).
  */
-import OverviewPage from "./OverviewPage";
+import OverviewMindmapPage from "../overview-mindmap/OverviewMindmapPage";
 
 export default async function Page() {
-  return <OverviewPage />;
+  return <OverviewMindmapPage />;
 }

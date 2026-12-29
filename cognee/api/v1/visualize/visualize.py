@@ -52,6 +52,7 @@ async def fetch_visualization_data(
     neighborhood_depth: int = DEFAULT_NEIGHBORHOOD_DEPTH,
     neighborhood_seed_top_k: int = DEFAULT_SEED_TOP_K,
     max_nodes: int = DEFAULT_MAX_NODES,
+    by_topic: bool = False,
     include_session_events: bool = True,
     session_ids: list = None,
 ) -> Tuple[Any, Optional[list]]:
@@ -89,6 +90,7 @@ async def fetch_visualization_data(
         neighborhood_depth=neighborhood_depth,
         neighborhood_seed_top_k=neighborhood_seed_top_k,
         max_nodes=max_nodes,
+        by_topic=by_topic,
     )
 
     search_events = None
@@ -125,6 +127,7 @@ async def fetch_dataset_graph_data(
     neighborhood_depth: int = DEFAULT_NEIGHBORHOOD_DEPTH,
     neighborhood_seed_top_k: int = DEFAULT_SEED_TOP_K,
     max_nodes: int = DEFAULT_MAX_NODES,
+    by_topic: bool = False,
 ) -> Any:
     """Bounded graph read for one already-authorized dataset (or none).
 
@@ -152,6 +155,7 @@ async def fetch_dataset_graph_data(
             neighborhood_depth=neighborhood_depth,
             seed_top_k=neighborhood_seed_top_k,
             max_nodes=max_nodes,
+            by_topic=by_topic,
         )
 
 
@@ -246,6 +250,7 @@ async def visualize_graph_json(
     neighborhood_depth: int = DEFAULT_NEIGHBORHOOD_DEPTH,
     neighborhood_seed_top_k: int = DEFAULT_SEED_TOP_K,
     max_nodes: int = DEFAULT_MAX_NODES,
+    by_topic: bool = False,
 ) -> dict:
     """The graph, as a JSON-safe dict, without the semantic layout.
 
@@ -255,6 +260,9 @@ async def visualize_graph_json(
     same arguments. Semantic positions/clusters are a separate, heavier call
     — see ``visualize_semantic_json`` — so a client that never opens the
     semantic tab never pays for the embedding fetch and PCA behind it.
+
+    ``by_topic`` replaces the seeds: ``max_nodes`` is spread over the main topics of
+    the whole graph, for a caller that shows a brain at a glance.
 
     Returns:
         dict: every field of ``PreprocessedGraph`` (nodes, links, color_maps,
@@ -272,6 +280,7 @@ async def visualize_graph_json(
         neighborhood_depth=neighborhood_depth,
         neighborhood_seed_top_k=neighborhood_seed_top_k,
         max_nodes=max_nodes,
+        by_topic=by_topic,
         include_session_events=include_session_events,
         session_ids=session_ids,
     )

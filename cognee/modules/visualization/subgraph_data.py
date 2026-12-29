@@ -35,6 +35,17 @@ _SEED_VECTOR_COLLECTIONS = [
     "DocumentChunk_text",
 ]
 
+# Text carriers and bookkeeping: they touch everything around them, which makes them no topic.
+_NON_TOPIC_TYPES = {
+    "DocumentChunk",
+    "TextSummary",
+    "GlobalContextSummary",
+    "NodeSet",
+    "EntityType",
+    "EdgeType",
+}
+_TOPIC_HEADS = 24
+
 # (nodes, edges) in the shape get_graph_data()/get_neighborhood() already return.
 GraphData = Tuple[List[Node], List[EdgeData]]
 
@@ -209,6 +220,81 @@ def truncate_subgraph(
     return (kept_nodes, kept_edges), True
 
 
+def select_topic_subgraph(
+    nodes_data: List[Node], edges_data: List[EdgeData], max_nodes: int
+) -> GraphData:
+    """The best connected knowledge of the whole graph, spread over many topics.
+
+    The degree view expands from ten hubs, so in a large graph one busy corner fills the cap.
+    Here every head has to bring links that earlier heads did not cover. Text nodes only fill
+    what is left; entity types of the kept nodes are included so a caller can tell people,
+    places and dates from subjects.
+    """
+    if len(nodes_data) <= max_nodes:
+        return nodes_data, edges_data
+
+    types = {str(node_id): str(props.get("type") or "") for node_id, props in nodes_data}
+    knowledge = {
+        str(node_id)
+        for node_id, props in nodes_data
+        if types[str(node_id)] not in _NON_TOPIC_TYPES
+        and not types[str(node_id)].endswith("Document")
+        and str(props.get("name") or "None") != "None"
+    }
+    neighbours: Dict[str, set] = {node_id: set() for node_id in types}
+    for edge in edges_data:
+        source_key, target_key = str(edge[0]), str(edge[1])
+        if source_key != target_key and source_key in neighbours and target_key in neighbours:
+            neighbours[source_key].add(target_key)
+            neighbours[target_key].add(source_key)
+    links = {node_id: neighbours[node_id] & knowledge for node_id in knowledge}
+
+    kept: Dict[str, None] = {}
+
+    def keep(node_ids) -> None:
+        for node_id in node_ids:
+            if len(kept) >= max_nodes:
+                return
+            kept.setdefault(node_id)
+
+    def by_links(node_ids) -> List[str]:
+        return sorted(node_ids, key=lambda node_id: (-len(neighbours[node_id]), node_id))
+
+    share = max(1, max_nodes // (_TOPIC_HEADS * 2))
+    covered: set = set()
+    heads: List[str] = []
+    for _ in range(_TOPIC_HEADS):
+        head = min(
+            (node_id for node_id in knowledge if node_id not in covered),
+            key=lambda node_id: (-len(links[node_id] - covered), node_id),
+            default=None,
+        )
+        if head is None or not links[head] - covered:
+            break
+        heads.append(head)
+        covered |= links[head] | {head}
+    keep(heads)
+    for head in heads:
+        keep(by_links(links[head])[:share])
+    keep(
+        entity_type
+        for node_id in list(kept)
+        for entity_type in sorted(neighbours[node_id])
+        if types[entity_type] == "EntityType"
+    )
+    # A quarter stays free for the texts the knowledge comes from.
+    for node_id in by_links(node_id for node_id in knowledge if links[node_id]):
+        if len(kept) >= max_nodes * 3 // 4:
+            break
+        kept.setdefault(node_id)
+    keep(by_links(i for i in types if i not in knowledge and neighbours[i] & kept.keys()))
+    keep(by_links(knowledge))
+    return (
+        [node for node in nodes_data if str(node[0]) in kept],
+        [edge for edge in edges_data if str(edge[0]) in kept and str(edge[1]) in kept],
+    )
+
+
 async def fetch_visualization_graph_data(
     graph_engine: Any,
     *,
@@ -219,9 +305,11 @@ async def fetch_visualization_graph_data(
     neighborhood_depth: int = DEFAULT_NEIGHBORHOOD_DEPTH,
     seed_top_k: int = DEFAULT_SEED_TOP_K,
     max_nodes: int = DEFAULT_MAX_NODES,
+    by_topic: bool = False,
 ) -> GraphData:
     """Return graph data for visualization: a bounded subgraph by default, or
-    the whole graph when ``full`` is True. Output is the ``(nodes, edges)``
+    the whole graph when ``full`` is True. ``by_topic`` ignores the seeds and
+    spreads the cap over the main topics of the whole graph. Output is the ``(nodes, edges)``
     format the renderer already consumes."""
     if neighborhood_depth < 1:
         raise ValueError("neighborhood_depth must be >= 1")
@@ -232,6 +320,8 @@ async def fetch_visualization_graph_data(
 
     if full:
         return await graph_engine.get_graph_data()
+    if by_topic:
+        return select_topic_subgraph(*await graph_engine.get_graph_data(), max_nodes)
 
     seeds, source = await resolve_seed_node_ids(
         graph_engine,

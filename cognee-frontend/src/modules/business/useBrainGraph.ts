@@ -9,7 +9,7 @@ import type { VisualizationPayload } from "./types";
 
 // Scoped by instanceId for the same reason as businessBrainsQueryKey (COG-6233:
 // an unscoped key served another tenant's cached graph after switching).
-function brainGraphQueryKey(
+export function brainGraphQueryKey(
   instanceId: string,
   datasetId: string,
 ): readonly ["business-brain-graph", string, string] {

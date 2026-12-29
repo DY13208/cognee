@@ -21,7 +21,10 @@ const MAX_NODES = 500;
 export default function getBrainGraph(
   instance: CogneeInstance,
   datasetId: string,
+  // The overview asks for the main topics of the whole brain instead of the surroundings of its hubs.
+  { maxNodes = MAX_NODES, byTopic = false }: { maxNodes?: number; byTopic?: boolean } = {},
 ): Promise<VisualizationPayload> {
-  const params = new URLSearchParams({ dataset_id: datasetId, max_nodes: String(MAX_NODES) });
+  const params = new URLSearchParams({ dataset_id: datasetId, max_nodes: String(maxNodes) });
+  if (byTopic) params.set("by_topic", "true");
   return instance.fetch(`/v1/visualize/json?${params.toString()}`).then((response) => response.json());
 }
