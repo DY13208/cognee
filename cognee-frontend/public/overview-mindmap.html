@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>总览脑图</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" />
+  <style>
+    :root {
+      --bg: #090b0d; --panel: #101317; --line: #2a3138; --text: #e7e1d6;
+      --dim: #8b8478; --copper: #d4a574; --celadon: #8fbfb0; --ink: #f4efe6;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: "IBM Plex Mono", "Noto Serif SC", serif; }
+    .app { height: 100vh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: radial-gradient(ellipse at 50% 42%, rgba(212,165,116,.08), transparent 42%), var(--bg); }
+    header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 18px; border-bottom: 1px solid var(--line); }
+    header.open { grid-template-columns: minmax(220px, 1.6fr) repeat(5, minmax(0, 1fr)) auto; align-items: end; padding: 14px 18px 10px; }
+    h1 { margin: 0; font-family: "Noto Serif SC", serif; font-size: 18px; letter-spacing: .12em; color: var(--ink); }
+    header.open h1 { font-size: 28px; }
+    .sub { margin: 4px 0 0; font-size: 11px; color: var(--dim); }
+    .k { font-size: 11px; color: var(--dim); letter-spacing: .14em; }
+    .v { margin-top: 2px; font-size: 22px; color: var(--ink); }
+    .v.copper { color: var(--copper); }
+    button.fold, .tools button { border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: 11px; padding: 4px 8px; cursor: pointer; }
+    button.fold:hover, .tools button:hover { border-color: var(--copper); color: var(--ink); }
+    .stage { position: relative; min-height: 0; }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .badge, .tools { position: absolute; z-index: 2; border: 1px solid var(--line); background: rgba(9,11,13,.82); padding: 6px 10px; font-size: 11px; }
+    .badge { left: 14px; top: 12px; }
+    .tools { right: 14px; top: 12px; display: flex; gap: 8px; }
+    .tools button[aria-pressed="true"] { background: var(--copper); color: #1a140e; border-color: var(--copper); }
+    .status { position: absolute; right: 16px; bottom: 12px; text-align: right; pointer-events: none; }
+    .status .big { font-size: 13px; color: var(--ink); }
+    .status .sm { margin-top: 3px; font-size: 11px; color: var(--dim); }
+    .panels { border-top: 1px solid var(--line); background: #0c0e11; padding: 6px 12px; display: flex; justify-content: flex-end; }
+    .panels.open { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 8px 12px 12px; }
+    .panels.open .fold { grid-column: 1 / -1; justify-self: end; }
+    .panel { min-width: 0; height: clamp(128px, 18vh, 176px); border: 1px solid var(--line); background: var(--panel); padding: 8px 10px; display: flex; flex-direction: column; overflow: hidden; }
+    .panel h3 { margin: 0 0 6px; font-size: 12px; font-weight: 500; color: var(--ink); }
+    .panel .cap { margin-top: auto; padding-top: 4px; font-size: 10px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .feed, .list { flex: 1; min-height: 0; overflow: hidden; font-size: 11px; }
+    .feed { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; }
+    .feed div { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .feed div:last-child { color: var(--ink); }
+    .kind { display: inline-block; width: 36px; color: var(--copper); }
+    .row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+    .row span:last-child { color: var(--dim); }
+    .bars { flex: 1; display: flex; align-items: flex-end; gap: 6px; }
+    .bars i { flex: 1; background: linear-gradient(180deg, var(--copper), rgba(212,165,116,.18)); min-height: 4px; }
+    .index { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; align-content: start; }
+    .chip { border: 1px solid var(--line); padding: 3px 5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chip.on { color: #1a140e; background: var(--copper); border-color: var(--copper); }
+    @media (max-width: 1000px) {
+      .app { height: auto; }
+      header.open { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .stage { height: 58vh; }
+      .panels.open { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header id="header">
+      <div>
+        <h1>总览脑图</h1>
+        <p class="sub" id="headerSub" hidden>工作区记忆总览 · 脑库、实体与关系一张图看完</p>
+      </div>
+      <div class="kpis" id="kpis" hidden></div>
+      <button class="fold" id="headerBtn" type="button" aria-expanded="false">展开总览</button>
+    </header>
+    <section class="stage">
+      <canvas id="stage" aria-label="总览脑图画布"></canvas>
+      <div class="badge">示例数据 · 接入脑库后会换成真实记忆</div>
+      <div class="tools">
+        <button type="button" id="spinBtn" aria-pressed="true">暂停旋转</button>
+        <button type="button" id="labelBtn" aria-pressed="true">隐藏名称</button>
+      </div>
+      <div class="status">
+        <div class="big" id="hoverName">把指针移到节点上查看名称</div>
+        <div class="sm">1 路会话进行中 · 点击脑库可查看清单</div>
+      </div>
+    </section>
+    <section class="panels" id="panels">
+      <button class="fold" id="panelsBtn" type="button" aria-expanded="false">展开面板</button>
+      <div id="panelGrid" hidden></div>
+    </section>
+  </div>
+  <script>
+    const brains = [
+      { id: "customer", name: "客户记忆", entityCount: 18, relationCount: 27, documentCount: 6, entities: ["续约窗口", "对接人", "报价口径"] },
+      { id: "product", name: "产品手册", entityCount: 24, relationCount: 31, documentCount: 9, entities: ["记忆写入", "召回路径", "权限边界"] },
+      { id: "meeting", name: "会议纪要", entityCount: 11, relationCount: 14, documentCount: 4, entities: ["待办归属", "决策依据"] },
+    ];
+    const feed = [
+      ["构建", "写入 · 产品手册 · 完成"],
+      ["读取", "召回 · 客户记忆 · 完成"],
+      ["核对", "整理 · 会议纪要 · 进行中"],
+      ["问答", "核对 · 报价口径 · 待确认"],
+    ];
+    const header = document.getElementById("header");
+    const headerBtn = document.getElementById("headerBtn");
+    const headerSub = document.getElementById("headerSub");
+    const kpis = document.getElementById("kpis");
+    const panels = document.getElementById("panels");
+    const panelsBtn = document.getElementById("panelsBtn");
+    const panelGrid = document.getElementById("panelGrid");
+    const hoverName = document.getElementById("hoverName");
+    let headerOpen = false;
+    let panelsOpen = false;
+    let spinning = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let showLabels = true;
+    let angle = 0;
+    let hoverId = null;
+    const hits = [];
+
+    kpis.innerHTML = [
+      ["脑库", 3], ["实体", 53], ["关系", 72], ["会话", 7], ["待核对", 2],
+    ].map(([k, v], i) => `<div><div class="k">${k}</div><div class="v${i === 4 ? " copper" : ""}">${v}</div></div>`).join("");
+    kpis.style.display = "none";
+
+    function renderPanels() {
+      const max = Math.max(...brains.map((b) => b.entityCount));
+      panelGrid.innerHTML = `
+        <article class="panel"><h3>记忆动态</h3><div class="feed">${feed.map(([k, t]) => `<div><span class="kind">${k}</span>${t}</div>`).join("")}</div><div class="cap">最近写入、召回与核对</div></article>
+        <article class="panel"><h3>脑库规模</h3><div class="bars">${brains.map((b) => `<i style="height:${Math.max(8, b.entityCount / max * 100)}%" title="${b.name}"></i>`).join("")}</div><div class="cap">${brains.map((b) => b.name).join(" · ")}</div></article>
+        <article class="panel"><h3>脑库清单</h3><div class="list">${brains.map((b) => `<div class="row"><span>${b.name}</span><span>${b.entityCount} 实体 · ${b.relationCount} 关系</span></div>`).join("")}</div><div class="cap">点击画布上的脑库可查看清单</div></article>
+        <article class="panel"><h3>来源路径</h3><div class="list">${brains.map((b) => `<div class="row"><span>${b.name}</span><span>${b.documentCount} 份来源</span></div>`).join("")}</div><div class="cap">文档进入脑库后抽出实体</div></article>
+        <article class="panel"><h3>会话脉搏</h3><div class="list"><div class="row"><span>全部会话</span><span>7</span></div><div class="row"><span>进行中</span><span>1</span></div><div class="row"><span>待核对任务</span><span>2</span></div></div><div class="cap">近 7 日工作区会话</div></article>
+        <article class="panel"><h3>代理调度</h3><div class="list"><div class="row"><span>Claude Code</span><span>工作中</span></div><div class="row"><span>Cursor</span><span>待命</span></div><div class="row"><span>Codex</span><span>待命</span></div></div><div class="cap">有进行中会话的代理会标成工作中</div></article>
+        <article class="panel"><h3>关系密度</h3><div class="list">${brains.map((b) => `<div class="row"><span>${b.name}</span><span>${(b.relationCount / b.entityCount).toFixed(1)}</span></div>`).join("")}</div><div class="cap">每个实体平均连出的关系数</div></article>
+        <article class="panel"><h3>实体索引</h3><div class="index">${brains.flatMap((b) => b.entities).slice(0, 9).map((name, i) => `<div class="chip${i === 0 ? " on" : ""}">${name}</div>`).join("")}</div><div class="cap">按重要度取出的代表实体</div></article>
+      `;
+    }
+    renderPanels();
+
+    headerBtn.onclick = () => {
+      headerOpen = !headerOpen;
+      header.classList.toggle("open", headerOpen);
+      headerSub.hidden = !headerOpen;
+      kpis.hidden = !headerOpen;
+      kpis.style.display = headerOpen ? "contents" : "none";
+      headerBtn.textContent = headerOpen ? "收起总览" : "展开总览";
+      headerBtn.setAttribute("aria-expanded", String(headerOpen));
+    };
+    panelsBtn.onclick = () => {
+      panelsOpen = !panelsOpen;
+      panels.classList.toggle("open", panelsOpen);
+      panelGrid.hidden = !panelsOpen;
+      if (panelsOpen) {
+        panels.replaceChildren(panelsBtn, ...panelGrid.children);
+      } else {
+        panelGrid.replaceChildren(...[...panels.querySelectorAll(".panel")]);
+        panels.replaceChildren(panelsBtn, panelGrid);
+      }
+      panelsBtn.textContent = panelsOpen ? "收起面板" : "展开面板";
+      panelsBtn.setAttribute("aria-expanded", String(panelsOpen));
+    };
+
+    const canvas = document.getElementById("stage");
+    const ctx = canvas.getContext("2d");
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.round(rect.width * dpr));
+      canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function draw() {
+      const rect = canvas.getBoundingClientRect();
+      const w = rect.width, h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+      const cx = w * 0.5, cy = h * 0.52;
+      const brainR = Math.min(w, h) * 0.22;
+      const entityR = Math.min(w, h) * 0.38;
+      if (spinning) angle += 0.0018;
+      ctx.strokeStyle = "rgba(212,165,116,0.08)";
+      for (let i = 1; i <= 4; i++) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.min(w, h) * 0.12 * i, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      hits.length = 0;
+      hits.push({ id: "core", kind: "core", name: "总览", x: cx, y: cy, r: 28 });
+      brains.forEach((brain, index) => {
+        const a = angle + (index / brains.length) * Math.PI * 2 - Math.PI / 2;
+        const x = cx + Math.cos(a) * brainR;
+        const y = cy + Math.sin(a) * brainR * 0.86;
+        hits.push({ id: brain.id, kind: "brain", name: brain.name, x, y, r: 16 });
+        ctx.strokeStyle = "rgba(143,191,176,0.35)";
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.quadraticCurveTo((cx + x) / 2, (cy + y) / 2 - 18, x, y);
+        ctx.stroke();
+        brain.entities.forEach((name, entityIndex) => {
+          const ea = a + (entityIndex - (brain.entities.length - 1) / 2) * 0.18;
+          const ex = cx + Math.cos(ea) * entityR;
+          const ey = cy + Math.sin(ea) * entityR * 0.86;
+          hits.push({ id: brain.id + name, kind: "entity", name, x: ex, y: ey, r: 7 });
+          ctx.strokeStyle = "rgba(231,225,214,0.16)";
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+        });
+      });
+      for (const hit of hits) {
+        const hovered = hoverId === hit.id;
+        ctx.beginPath();
+        ctx.arc(hit.x, hit.y, hit.r + (hovered ? 3 : 0), 0, Math.PI * 2);
+        ctx.fillStyle = hit.kind === "core" ? "#d4a574" : hit.kind === "brain" ? (hovered ? "#f4efe6" : "#8fbfb0") : (hovered ? "#f4efe6" : "rgba(231,225,214,0.7)");
+        ctx.fill();
+        if (showLabels || hovered || hit.kind !== "entity") {
+          ctx.fillStyle = "#e7e1d6";
+          ctx.font = hit.kind === "core" ? "600 13px 'Noto Serif SC', serif" : "11px 'IBM Plex Mono', monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(hit.name, hit.x, hit.y + hit.r + 14);
+        }
+      }
+      requestAnimationFrame(draw);
+    }
+    function pick(event) {
+      const rect = canvas.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      return hits.find((hit) => Math.hypot(hit.x - x, hit.y - y) <= hit.r + 8) || null;
+    }
+    canvas.addEventListener("pointermove", (event) => {
+      const hit = pick(event);
+      hoverId = hit ? hit.id : null;
+      hoverName.textContent = hit ? hit.name : "把指针移到节点上查看名称";
+      canvas.style.cursor = hit ? "pointer" : "default";
+    });
+    canvas.addEventListener("pointerleave", () => {
+      hoverId = null;
+      hoverName.textContent = "把指针移到节点上查看名称";
+    });
+    document.getElementById("spinBtn").onclick = (event) => {
+      spinning = !spinning;
+      event.currentTarget.setAttribute("aria-pressed", String(spinning));
+      event.currentTarget.textContent = spinning ? "暂停旋转" : "继续旋转";
+    };
+    document.getElementById("labelBtn").onclick = (event) => {
+      showLabels = !showLabels;
+      event.currentTarget.setAttribute("aria-pressed", String(showLabels));
+      event.currentTarget.textContent = showLabels ? "隐藏名称" : "显示名称";
+    };
+    if (!spinning) {
+      document.getElementById("spinBtn").setAttribute("aria-pressed", "false");
+      document.getElementById("spinBtn").textContent = "继续旋转";
+    }
+    resize();
+    addEventListener("resize", resize);
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
