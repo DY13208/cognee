@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
 # Smart compose up: rebuild images only when build inputs change, and
 # recreate bind-mounted API containers when ./cognee Python source changes
 # (uvicorn does not auto-reload with DEBUG=false).
@@ -189,10 +189,10 @@ done
 docker compose up -d "${COMPOSE_EXTRA[@]+"${COMPOSE_EXTRA[@]}"}"
 
 # Exact production dataset IDs are checked read-only first. Other installations
-# (including the already-merged local workspace) are no-ops. On the designated
-# deployment this stops writers, backs up/merges/verifies once, and restores
+# are no-ops. On the designated deployment this stops writers, backs up all three
+# brains, appends yiran to yiran_cpd, removes yiran and liangce once, and restores
 # services even if the migration fails. Failed migrations abort this deploy.
-bash "$ROOT/scripts/migrate-ontology.sh"
+bash "$ROOT/scripts/migrate-brains.sh"
 
 if [[ ${#TO_RECREATE[@]} -gt 0 ]]; then
   if [[ "$FORCE_BUILD" -eq 1 ]]; then
