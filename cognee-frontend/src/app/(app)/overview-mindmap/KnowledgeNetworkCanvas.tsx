@@ -220,7 +220,7 @@ export default function KnowledgeNetworkCanvas({
                 <path d="M8 2v2.6M8 11.4V14M2 8h2.6M11.4 8H14M3.8 3.8l1.8 1.8M10.4 10.4l1.8 1.8M12.2 3.8l-1.8 1.8M5.6 10.4l-1.8 1.8" />
                 {bursts && <path d="M2.4 13.6 13.6 2.4" />}
               </Glyph>
-              {bursts ? "停止发射" : "开启发射"}
+              {bursts ? "关闭闪光" : "开启闪光"}
             </button>
             {imported && (
               <button type="button" onClick={onRestore}>

@@ -105,6 +105,23 @@ describe("buildKnowledgeGraph", () => {
     expect(texts).toHaveLength(0);
   });
 
+  it("keeps steps of a cycle and variants of one subject from becoming topics of their own", () => {
+    // Name and number of links; the step and the variant are better connected than the topics that should lead.
+    const heads: Array<[string, number]> = [["D:刘欢：招聘", 14], ["Laundryou项目利润分", 12], ["公司利润分", 9], ["直播运营部", 8], ["电商运营部", 7]];
+    const node = (name: string) => ({ id: name, name, type: "Goal", stage: "entity", importance: 0.5 });
+    const parts = heads.flatMap(([name, count]) => Array.from({ length: count }, (_, i) => ({ source: name, target: `${name}的内容${i}甲`, relation: "includes" })));
+    const graph = buildKnowledgeGraph(sourceFromModel(aggregateOverview({
+      datasets: [{ id: "a", name: "yiran_cpd" }],
+      brains: { a: { name: "yiran_cpd", nodes: [...heads.map(([name]) => node(name)), ...parts.map((link) => node(link.target))], links: parts, node_set_colors: {} } },
+      sessions: [], runs: [], agents: [],
+    })), "high");
+    expectSound(graph);
+    expect(graph.clusters.slice(2).map((topic) => topic.name).sort()).toEqual(["公司利润分", "直播运营部", "电商运营部"].sort());
+    const clusterOf = (name: string) => graph.clusters[graph.nodes.find((item) => item.name === name)!.cluster].name;
+    expect(clusterOf("Laundryou项目利润分")).toBe("公司利润分");
+    expect(clusterOf("D:刘欢：招聘")).toBe("yiran_cpd");
+  });
+
   it("grows whole, round clusters", () => {
     const graph = sample();
     graph.clusters.forEach((cluster, index) => {

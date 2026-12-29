@@ -264,6 +264,24 @@ interface Topic {
 /** Filed under these, a node is a detail or a person of some topic, not a topic. */
 const DETAIL_CATEGORY = /(^|[\s_-])(person|people|employee|date|time|month|year|quarter|duration|credential|token|key|password|secret|variable|error|url|link|path|file|port|number|amount|value|id)s?($|[\s_-])|^(人物|人员|日期|时间|密码|密钥|错误码?|环境变量)$/i;
 
+/** A step of a plan-do-check-act cycle, such as "D:刘欢：招聘": work inside a topic, not a topic. */
+const CYCLE_STEP = /^[PDCA]\s*[:：]/i;
+/** Units and projects are how the company sees itself, so they win over a slightly busier tool or channel. */
+const UNIT_CATEGORY = /^(department|organization|team|部门|组织|团队)$/i;
+
+/** What several names have in common when they are one subject: 公司利润分 and Laundryou项目利润分. */
+function subjectOf(name: string): string | undefined {
+  // Departments share endings such as 运营部 without being the same one.
+  return /[部组室司店]$/.test(name) ? undefined : /\p{Script=Han}{3}$/u.exec(name)?.[0];
+}
+
+function sameSubject(a: string, b: string): boolean {
+  const [short, long] = a.length < b.length ? [a, b] : [b, a];
+  if (short.length >= 3 && long.toLowerCase().startsWith(short.toLowerCase())) return true;
+  const subject = subjectOf(a);
+  return subject !== undefined && subject === subjectOf(b);
+}
+
 /** Passages, summaries and files: where knowledge was read, as opposed to what it is about. */
 export function isText({ type }: { type?: string }): boolean {
   return type === "DocumentChunk" || type === "TextSummary" || /Document$/.test(type ?? "");
@@ -272,7 +290,7 @@ export function isText({ type }: { type?: string }): boolean {
 function canLead(member: SourceMember): boolean {
   const name = member.name.trim();
   return name.length > 1 && /\p{L}{2}/u.test(name) && !/^\d+\s*[年月日]/.test(name)
-    && member.type !== "Actor" && !DETAIL_CATEGORY.test(member.category ?? "");
+    && !CYCLE_STEP.test(name) && member.type !== "Actor" && !DETAIL_CATEGORY.test(member.category ?? "");
 }
 
 /**
@@ -287,7 +305,6 @@ function splitTopics(members: SourceMember[], neighbours: Map<string, string[]>,
   const linked = (id: string) => links.get(id) ?? [];
 
   const covered = new Set<string>();
-  const names = new Set<string>();
   const heads: SourceMember[] = [];
   const candidates = [...entities.values()].filter(canLead);
   while (heads.length < limit) {
@@ -295,16 +312,22 @@ function splitTopics(members: SourceMember[], neighbours: Map<string, string[]>,
     // A lone brain picks from many, so a node with one or two links of its own is no topic there.
     let most = solo ? 2 : 0;
     for (const member of candidates) {
-      if (heads.includes(member) || names.has(member.name.toLowerCase())) continue;
-      const gain = linked(member.id).reduce((sum, id) => sum + (covered.has(id) ? 0 : 1), 0);
+      if (heads.some((other) => sameSubject(other.name, member.name) || other.name.toLowerCase() === member.name.toLowerCase())) continue;
+      const fresh = linked(member.id).reduce((sum, id) => sum + (covered.has(id) ? 0 : 1), 0);
+      const unit = (member.type === "CPDModel" && member.name.includes("项目")) || UNIT_CATEGORY.test(member.category ?? "");
+      const gain = fresh * (solo && unit && fresh > 2 ? 1.5 : 1);
       if (gain > most || (head && gain === most && member.importance > head.importance)) {
         head = member;
         most = gain;
       }
     }
     if (!head) break;
+    // The plainest name speaks for the subject: 公司利润分 before Laundryou项目利润分.
+    const subject = subjectOf(head.name);
+    for (const member of subject ? candidates : []) {
+      if (subjectOf(member.name) === subject && member.name.length < head.name.length && linked(member.id).length > 2) head = member;
+    }
     heads.push(head);
-    names.add(head.name.toLowerCase());
     for (const id of [head.id, ...linked(head.id)]) covered.add(id);
   }
 
@@ -312,7 +335,12 @@ function splitTopics(members: SourceMember[], neighbours: Map<string, string[]>,
   const share = Math.max(2, Math.floor(solo ? entities.size * 0.16 : members.length * 0.22));
   const room = solo ? entities.size : members.length * 0.55;
   const taken = new Set(heads.map((head) => head.id));
-  const topics = heads.map((head) => ({ head, members: [] as SourceMember[], queue: linked(head.id).slice(), depth: 1 }));
+  const topics = heads.map((head) => {
+    // What is about the same subject belongs here before any other topic may ask for it.
+    const kin = [...entities.values()].filter((member) => !taken.has(member.id) && sameSubject(member.name, head.name)).slice(0, share);
+    for (const member of kin) taken.add(member.id);
+    return { head, members: kin, queue: [...linked(head.id)], depth: 1 };
+  });
   for (let active = true; active && taken.size < room;) {
     active = false;
     for (const topic of topics) {
